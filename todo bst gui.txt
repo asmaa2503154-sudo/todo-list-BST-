@@ -1,0 +1,150 @@
+#include "TodoBST_GUI.h"
+
+#include <QMessageBox>
+#include <QPushButton>
+#include <QDate>
+#include <QTableWidgetItem>
+#include <QHeaderView>
+
+
+TodoBST_GUI::TodoBST_GUI(QWidget* parent)
+    : QMainWindow(parent),
+      priorityTree(true),
+      dateTree(false),
+      nextId(1),
+      currentTree(&priorityTree)
+{
+    ui.setupUi(this);
+
+   
+    ui.tasksTable->horizontalHeader()
+        ->setSectionResizeMode(QHeaderView::Stretch);
+
+   
+    connect(ui.addButton, &QPushButton::clicked,
+        this, [this]()
+    {
+        QString title = ui.titleInput->text().trimmed();
+
+        if (title.isEmpty())
+        {
+            QMessageBox::warning(this, "Error",
+                "Please enter task title!");
+            return;
+        }
+
+        Task t;
+
+        t.id = nextId++;
+        t.title = title.toStdString();
+        t.priority = ui.priorityInput->value();
+
+        QDate date = ui.dueDateInput->date();
+
+        t.dueDate = date.year() * 10000
+                  + date.month() * 100
+                  + date.day();
+
+        priorityTree.insert(t);
+        dateTree.insert(t);
+
+        refreshTable(*currentTree);
+
+        QMessageBox::information(this, "Success",
+            "Task added successfully!");
+
+        ui.titleInput->clear();
+    });
+
+    // Sort by Priority
+    connect(ui.sortPriorityButton, &QPushButton::clicked,
+        this, [this]()
+    {
+        currentTree = &priorityTree;
+        refreshTable(priorityTree);
+    });
+
+    // Sort by Date
+    connect(ui.sortDateButton, &QPushButton::clicked,
+        this, [this]()
+    {
+        currentTree = &dateTree;
+        refreshTable(dateTree);
+    });
+
+    // Complete Task
+    connect(ui.completeTaskButton, &QPushButton::clicked,
+        this, [this]()
+    {
+        int row = ui.tasksTable->currentRow();
+
+        if (row == -1)
+        {
+            QMessageBox::warning(this, "Warning",
+                "Please select a task first!");
+            return;
+        }
+
+        QTableWidgetItem* item = ui.tasksTable->item(row, 0);
+
+        if (item == nullptr)
+        {
+            QMessageBox::warning(this, "Error",
+                "Invalid task selection!");
+            return;
+        }
+
+        int id = item->text().toInt();
+
+        Task t;
+
+        if (!priorityTree.find(id, t))
+        {
+            QMessageBox::warning(this, "Error",
+                "Task not found!");
+            return;
+        }
+
+        priorityTree.remove(t);
+        dateTree.remove(t);
+
+        refreshTable(*currentTree);
+
+        QMessageBox::information(this, "Success",
+            "Task completed successfully!");
+    });
+}
+
+// Refresh Table
+void TodoBST_GUI::refreshTable(const BST& tree)
+{
+    std::vector<Task> tasks = tree.getTasks();
+
+    ui.tasksTable->setRowCount(
+        static_cast<int>(tasks.size()));
+
+    for (int i = 0; i < static_cast<int>(tasks.size()); i++)
+    {
+        ui.tasksTable->setItem(i, 0,
+            new QTableWidgetItem(
+                QString::number(tasks[i].id)));
+
+        ui.tasksTable->setItem(i, 1,
+            new QTableWidgetItem(
+                QString::fromStdString(tasks[i].title)));
+
+        ui.tasksTable->setItem(i, 2,
+            new QTableWidgetItem(
+                QString::number(tasks[i].priority)));
+
+        QDate date(
+            tasks[i].dueDate / 10000,
+            (tasks[i].dueDate / 100) % 100,
+            tasks[i].dueDate % 100
+        );
+
+        ui.tasksTable->setItem(i, 3,
+            new QTableWidgetItem(
+                date.toString("dd/MM/yyyy")));
+    }
+}
